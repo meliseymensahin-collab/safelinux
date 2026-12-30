@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeLinux</title>
+<style>
+:root{--bg:#0e1524;--card:#172033;--term:#090f1c;--line:#2a3752;--tx:#dbe4f5;--dim:#8e9cb8;--ac:#5fd4c4;--g:#62d68b;--y:#f2c14e;--r:#ff6b6b;--mono:ui-monospace,"Cascadia Code",Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,sans-serif;color-scheme:dark}
+button,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover,:focus-visible{border-color:var(--ac);outline:1px solid var(--ac)}
+[hidden]{display:none!important}
+#gate{min-height:100vh;display:grid;place-content:center;gap:12px;text-align:center;padding:20px;font-family:var(--mono);max-width:360px;margin:auto}
+#gate h1{font-size:34px;color:var(--ac)}
+#gate input{background:var(--term);border:1px solid var(--line);border-radius:6px;padding:10px;text-align:center;width:100%}
+#err{color:var(--r);min-height:21px;font-size:13px}
+#ok{color:var(--g);min-height:21px;font-size:13px}
+#app{height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px;padding:12px}
+#top{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+section{display:flex;flex-direction:column;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+header{padding:8px 12px;border-bottom:1px solid var(--line)}
+header b{color:var(--ac)}header small{color:var(--dim);display:block}
+#out{flex:1;overflow:auto;background:var(--term);padding:12px;font:13px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+#bar{display:flex;gap:8px;background:var(--term);padding:10px 12px;border-top:1px solid var(--line);font:13px var(--mono)}
+#pr{color:var(--g)}#cmd{flex:1;min-width:0;background:none;border:0;outline:0;font-family:var(--mono)}
+.c0{color:var(--g)}.c1{color:var(--y)}.c2{color:var(--r)}.dim{color:var(--dim)}
+.badge{display:inline-block;border:1px solid;border-radius:20px;padding:0 9px;font-size:12px}
+.warn{border-left:4px solid var(--r);background:#35192a;padding:8px 10px;margin:4px 0}
+nav{display:flex;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;border-bottom:2px solid transparent;font-size:13px}
+nav button[aria-selected=true]{border-bottom-color:var(--ac);color:var(--ac)}
+.pane{flex:1;overflow:auto;padding:12px}
+.item{border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+code{font-family:var(--mono);color:var(--ac)}
+dialog{margin:auto;max-width:420px;background:var(--card);color:var(--tx);border:1px solid var(--r);border-radius:10px;padding:16px}
+dialog::backdrop{background:#000a}
+@media(max-width:800px){#app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 75vh 60vh}}
+</style>
+</head>
+<body>
+<form id="gate" autocomplete="off">
+  <button type="button" class="lang" style="justify-self:center">EN | TR</button>
+  <h1>&#128274; SafeLinux</h1>
+  <p id="gateTitle" class="dim">Login to your account</p>
+  <input id="nick" type="text" placeholder="Nickname" autocomplete="off" aria-label="Nickname" required minlength="3" autofocus>
+  <input id="pw" type="password" placeholder="Password" autocomplete="new-password" aria-label="Password" required>
+  <small id="pwRule" class="dim" hidden style="text-align:left;font-size:12px">• Min 8 chars • 1 uppercase • 1 lowercase • 1 special char</small>
+  <button type="submit" id="submitBtn">Login</button>
+  <button type="button" id="toggleMode" style="background:none;border:0;color:var(--ac);font-size:13px">Don't have an account? Register</button>
+  <p id="ok" role="status"></p>
+  <p id="err" role="alert"></p>
+</form>
+
+<main id="app" hidden>
+  <div id="top">
+    <span><b>SafeLinux</b> <small id="who" class="dim"></small></span>
+    <span><button type="button" class="lang">EN | TR</button> <button type="button" id="reset">Reset Sandbox</button> <button type="button" id="logout">Logout</button></span>
+  </div>
+  <section>
+    <header><b>Virtual terminal</b><small>Tip: type help or ask “find hidden files”. Tab completes, ↑↓ history.</small></header>
+    <div id="out" aria-live="polite"></div>
+    <label id="bar"><span id="pr"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command"></label>
+  </section>
+  <section>
+    <nav>
+      <button type="button" data-t="an" aria-selected="true">Command &amp; Risk</button>
+      <button type="button" data-t="log" aria-selected="false">Security Audit Log</button>
+      <button type="button" data-t="learn" aria-selected="false">What I Learned Today</button>
+    </nav>
+    <div class="pane" id="an"><p class="dim">Run a command to see its explanation here.</p></div>
+    <div class="pane" id="log" hidden><p class="dim">Medium and high risk commands are recorded here.</p></div>
+    <div class="pane" id="learn" hidden><button type="button" id="dl">Download Summary (.md)</button><div id="list"></div></div>
+  </section>
+</main>
+<dialog id="ask"><p><b>Run anyway?</b></p><p>This command is high risk. It will run only inside the virtual sandbox. On a real system it could cause serious damage.</p><p><button type="button" id="no">Cancel</button> <button type="button" id="yes">Approve override</button></p></dialog>
+
+<script src="commands.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), HOME="/home/student";
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+
+const dir=o=>Object.assign(Object.create(null),o);
+const makeFS=()=>dir({
+ home:dir({student:dir({
+  ".gizli_notlar":dir({"note.txt":"Reminder: the old password 'Test123!' is retired (fake data).\n"}),
+  ".bashrc":"alias ll='ls -la'\n",
+  Desktop:dir({"todo.txt":"1. Review logs\n2. Check file permissions\n"}),
+  documents:dir({"report.txt":"Weekly security report\nPassword policy: at least 12 characters.\n","config.bak":"db_user=demo\ndb_password=example_only\n"})})}),
+ var:dir({log:dir({apache2:dir({"access.log":
+`192.0.2.10 - - [30/Dec/2026:09:12:01] "GET /index.html HTTP/1.1" 200 1043
+198.51.100.23 - - [30/Dec/2026:09:13:44] "GET /admin HTTP/1.1" 403 221
+198.51.100.23 - - [30/Dec/2026:09:13:45] "POST /login HTTP/1.1" 401 198
+198.51.100.23 - - [30/Dec/2026:09:13:46] "POST /login HTTP/1.1" 401 198
+203.0.113.5 - - [30/Dec/2026:09:20:10] "GET /../../etc/passwd HTTP/1.1" 400 0
+`}),"auth.log":"Dec 30 09:14:02 lab sshd[812]: Failed password for root from 198.51.100.23\n"})}),
+ etc:dir({passwd:"root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33::/var/www:/usr/sbin/nologin\nstudent:x:1000:1000:Student:/home/student:/bin/bash\n",shadow:"fake-hash",hosts:"127.0.0.1 localhost\n192.0.2.1 gateway\n"}),
+ tmp:dir({})
+});
+let FS=makeFS(), modes={"/etc/shadow":"000"}, root=false, epoch=0;
+let cwd=HOME, hist=[], hi=0, learned=[], currentUser="";
+
+const C={};
+Object.entries(window.SAFELINUX_COMMANDS||{}).forEach(([n,[r,enD,trD,flags]])=>{
+  const enFlags={};
+  Object.entries(flags||{}).forEach(([fk,[fe,ft]])=>{enFlags[fk]=fe;});
+  C[n]=[r,enD,enFlags];
+});
+
+const lex=s=>[...s.matchAll(/\s*(&&|\|\||>>|[|;>&]|(?:"[^"]*"|'[^']*'|[^\s|;&>"']+)+|["'])/g)]
+ .map(m=>/^(&&|\|\||>>|[|;>&])$/.test(m[1])?{op:m[1]}:m[1].replace(/"([^"]*)"|'([^']*)'/g,"$1$2"));
+const abs=p=>{p=p.replace(/^~/,HOME);const out=[];for(const x of (p[0]==="/"?p:cwd+"/"+p).split("/")){if(x==="..")out.pop();else if(x&&x!==".")out.push(x)}return"/"+out.join("/")};
+const get=p=>abs(p).split("/").filter(Boolean).reduce((n,k)=>n&&typeof n==="object"?n[k]:undefined,FS);
+const isDir=n=>typeof n==="object";
+const fail=m=>{throw new Error(m)};
+function parent(p){const a=abs(p),i=a.lastIndexOf("/"),d=get(a.slice(0,i)||"/");
+ if(!root&&!(a+"/").startsWith(HOME+"/")&&!a.startsWith("/tmp/"))fail(p+": Permission denied (only your home folder and /tmp are writable)");
+ if(!root&&a===HOME)fail("The home folder cannot be changed");
+ if(!d||!isDir(d))fail(p+": No such directory");return[d,a.slice(i+1),a]}
+function read(p){const n=get(p);if(n===undefined)fail(p+": No such file");if(isDir(n))fail(p+": Is a directory");
+ const m=modes[abs(p)];if(!root&&m&&!(+m[0]&4))fail(p+": Permission denied");return n}
+const walk=(p,n,out=[])=>{out.push([p,n]);if(isDir(n))for(const k in n)walk(p.replace(/\/$/,"")+"/"+k,n[k],out);return out};
+
+function danger(name,args){
+ const f=args.filter(a=>a[0]==="-").join(""), has=re=>args.some(a=>re.test(a));
+ if(name==="sudo"||name==="su")return["Root privileges can change the whole system.","Check whoami and id first; have admin actions approved."];
+ if(name==="rm"&&(/[rRf]/.test(f)||has(/^\/$|\*/)))return["Forced, bulk or recursive deletion cannot be undone.","Look with ls first, then use rm -i file."];
+ if(name==="chmod"&&has(/^0?[0-7]?777$|^a\+rwx$/))return["777 lets everyone write and execute.","chmod 644 (files) or chmod 755 (scripts and folders)."];
+ if((name==="chmod"||name==="chown")&&/R/.test(f))return["Bulk permission or owner changes can break a system.","Change one file, without -R."];
+ if(name==="dd"||name.startsWith("mkfs"))return["It can permanently destroy data on a disk.","Only inspect with lsblk and df -h."];
+ if(name==="kill"&&has(/^-(9|KILL)$/))return["The process cannot save its data.","Try kill -15 PID first."];
+ if(name==="crontab"&&/r/.test(f))return["Removes every scheduled job.","Back up with crontab -l first."];
+ if(["shutdown","reboot"].includes(name))return["Stops the system and its services.","Check the state with uptime."];
+ if(["sh","bash"].includes(name))return["Executes unreviewed text in a shell.","Download the script and read it with cat."];
+ return null}
+
+function run(name,args,input){
+ const flags=args.filter(a=>a.length>1&&a[0]==="-").join("").replace(/-/g,""), has=c=>flags.includes(c);
+ let a=args.filter(x=>x[0]!=="-"), n=10;
+ if(name==="head"||name==="tail"){const i=args.findIndex(x=>/^-n?\d*$/.test(x));if(i>-1){const v=args[i].replace(/\D/g,"");n=+(v||args[i+1])||10;if(!v)a=a.filter(x=>x!==args[i+1])}}
+ const text=()=>a.length?a.map(read).join(""):input??fail("File name required");
+ const lines=s=>s.replace(/\n$/,"").split("\n");
+ const need=(k=1)=>{if(a.length<k)fail(name+": missing argument. Try: man "+name)};
+ switch(name){
+ case"pwd":return cwd;
+ case"cd":{const p=a[0]||HOME;if(!get(p)||!isDir(get(p)))fail("cd: no such directory: "+p);cwd=abs(p);return""}
+ case"ls":{const p=a[0]||".",t=get(p);if(t===undefined)fail("ls: not found: "+p);
+  const show=(d,path)=>{let k=isDir(d)?Object.keys(d).filter(x=>has("a")||x[0]!==".").sort():[p];if(has("r"))k.reverse();
+   return k.map(x=>{const c=isDir(d)?d[x]:d,full=abs(isDir(d)?path+"/"+x:p);return has("l")?`${isDir(c)?"d":"-"}${[...(modes[full]||(isDir(c)?"755":"644"))].map(v=>(v&4?"r":"-")+(v&2?"w":"-")+(v&1?"x":"-")).join("")}  student  ${String(isDir(c)?4096:c.length).padStart(5)}  ${x}`:x+(isDir(c)?"/":"")}).join(has("l")?"\n":"  ")};
+  return has("R")&&isDir(t)?walk(abs(p),t).filter(([q,d])=>isDir(d)&&(has("a")||!q.includes("/."))).map(([q,d])=>q+":\n"+show(d,q)).join("\n\n"):show(t,p)}
+ case"cat":{const s=text();return has("n")?lines(s).map((l,i)=>i+1+"  "+l).join("\n"):s}
+ case"head":return lines(text()).slice(0,n).join("\n");
+ case"tail":return lines(text()).slice(-n).join("\n");
+ case"grep":{need();const q=a.shift(),low=s=>has("i")?s.toLowerCase():s;
+  let src=[["",input]];
+  if(has("r"))src=(a.length?a:["."]).flatMap(p=>walk(abs(p),get(p)??fail("grep: no such path: "+p))).filter(([p,d])=>!isDir(d)&&modes[p]!=="000");
+  else if(a.length)src=a.map(p=>[p,read(p)]); else if(input==null)fail("grep: give a file or -r");
+  return src.flatMap(([p,s])=>{const m=lines(s).map((l,i)=>[l,i+1]).filter(([l])=>low(l).includes(low(q))!==has("v"));
+   const pre=p&&(has("r")||a.length>1)?p+":":"";
+   if(has("l"))return m.length?[p]:[];if(has("c"))return[pre+m.length];
+   return m.map(([l,i])=>pre+(has("n")?i+":":"")+l)}).join("\n")}
+ case"find":{const start=args[0]&&args[0][0]!=="-"?args[0]:".",val=k=>args.includes(k)?args[args.indexOf(k)+1]:null;
+  const pat=val("-name")??val("-iname"),type=val("-type");
+  const re=pat&&new RegExp("^"+pat.replace(/[.+^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\?/g,".")+"$",args.includes("-iname")?"i":"");
+  return walk(abs(start),get(start)??fail("find: no such path")).filter(([p,d])=>(!re||re.test(p.split("/").pop()))&&(!type||(type==="d")===isDir(d))).map(x=>x[0]).join("\n")}
+ case"mkdir":need();a.forEach(p=>{if(has("p")){let c="";abs(p).split("/").slice(1).forEach(k=>{c+="/"+k;const x=get(c);if(x===undefined){const[d,b]=parent(c);d[b]=dir({})}else if(!isDir(x))fail(c+": not a directory")})}else{const[d,b]=parent(p);if(b in d)fail(p+": already exists");d[b]=dir({})}});return"";
+ case"touch":need();a.forEach(p=>{const[d,b]=parent(p);if(!(b in d))d[b]=""});return"";
+ case"rm":case"rmdir":{need();const rec=name==="rm"&&(has("r")||has("R"));
+  a.flatMap(p=>{if(!p.endsWith("*"))return[p];const base=p.slice(0,-1)||".";return Object.keys(get(base)||{}).filter(k=>k[0]!==".").map(k=>abs(base)+"/"+k)}).forEach(p=>{
+  if(root&&abs(p)==="/"){Object.keys(FS).forEach(k=>delete FS[k]);return}
+  if(get(p)===undefined){if(has("f"))return;fail(p+": not found")}
+  const[d,b,full]=parent(p);
+  if(name==="rm"&&isDir(d[b])&&!rec)fail(p+": is a directory (use rmdir if empty)");
+  if(name==="rmdir"&&(!isDir(d[b])||Object.keys(d[b]).length))fail(p+": not an empty directory");
+  if(!root&&(cwd+"/").startsWith(full+"/"))fail("Cannot delete the folder you are in");delete d[b];delete modes[full]});
+  if(!get(cwd))cwd="/";return root?"[Sandbox] Deleted virtual items. Use Reset Sandbox to restore.":""}
+ case"cp":case"mv":{need(2);const[src,dst]=a,s=get(src);if(s===undefined)fail(src+": not found");
+  if(name==="cp"){if(isDir(s)&&!has("r")&&!has("R"))fail("Use cp -r for folders");if(!isDir(s))read(src)}
+  let target=abs(dst);if(get(target)!==undefined&&isDir(get(target)))target+="/"+abs(src).split("/").pop();
+  if((target+"/").startsWith(abs(src)+"/"))fail("Cannot copy or move onto itself");
+  const[d,b]=parent(target);if(b in d&&(has("i")||isDir(d[b])))fail(dst+": target exists, not overwritten");
+  const clone=x=>isDir(x)?dir(Object.fromEntries(Object.entries(x).map(([k,v])=>[k,clone(v)]))):x;
+  if(name==="mv"){const[sd,sb,full]=parent(src);if((cwd+"/").startsWith(full+"/"))fail("Cannot move the folder you are in");d[b]=s;delete sd[sb]}else d[b]=clone(s);
+  if(modes[abs(src)])modes[target]=modes[abs(src)];return""}
+ case"chmod":{need(2);const[m,p]=a;if(!/^[0-7]{3}$/.test(m))fail("The simulator supports 3-digit modes, e.g. 644");parent(p);const t=get(p);if(t===undefined)fail(p+": not found");
+  (has("R")?walk(abs(p),t).map(x=>x[0]):[abs(p)]).forEach(q=>modes[q]=m);return`Mode of ${p} set to ${m}`}
+ case"chown":if(root)return"[Simulated] Ownership change approved; nothing real changed.";fail("chown: root privileges required");
+ case"echo":return args.filter(x=>x!=="-n"&&x!=="-e").join(" ");
+ case"wc":{const s=text(),v={l:lines(s).length,w:s.split(/\s+/).filter(Boolean).length,c:new Blob([s]).size};return has("l")?""+v.l:has("w")?""+v.w:has("c")?""+v.c:`${v.l} ${v.w} ${v.c}`}
+ case"sort":{let l=lines(text()).sort((x,y)=>has("n")?parseFloat(x)-parseFloat(y):x.localeCompare(y));if(has("u"))l=[...new Set(l)];if(has("r"))l.reverse();return l.join("\n")}
+ case"uniq":{const o=[];lines(text()).forEach(l=>o.at(-1)?.[0]===l?o.at(-1)[1]++:o.push([l,1]));return o.map(([l,c])=>(has("c")?c+" ":"")+l).join("\n")}
+ case"file":need();return a[0]+": "+(isDir(get(a[0])??fail("not found"))?"directory":"text file");
+ case"stat":{need();const t=get(a[0])??fail("not found");return`Path: ${abs(a[0])}\nType: ${isDir(t)?"directory":"file"}\nMode: ${modes[abs(a[0])]||(isDir(t)?"755":"644")}`}
+ case"du":{const p=a[0]||".",s=walk(abs(p),get(p)??fail("no such path")).reduce((t,[,d])=>t+(isDir(d)?4096:d.length),0);return(has("h")?(s/1024).toFixed(1)+"K":Math.ceil(s/1024))+"\t"+p}
+ case"history":if(has("c")){hist=[];hi=0;return""}return hist.map((h,i)=>i+1+"  "+h).join("\n");
+ case"man":{need();const c=C[a[0]]||fail("No manual entry: "+a[0]);return a[0]+": "+c[1]+"\n"+Object.entries(c[2]).map(([k,v])=>`  ${k[0]==="-"?k:"-"+k}  ${v}`).join("\n")}
+ case"help":return"Commands:\n"+Object.keys(C).join("  ")+"\n\nSupported: |  >  >>  ;  &&\nNetwork and system output is fake.";
+ case"which":need();return C[a[0]]?"/usr/bin/"+a[0]:"";
+ case"whoami":return"student";
+ case"id":return has("u")||has("g")?"1000":"uid=1000(student) gid=1000(student)";
+ case"uname":return has("a")?"Linux safelab 6.8.0-sim x86_64 GNU/Linux":has("r")?"6.8.0-sim":"Linux";
+ case"hostname":return"safelab";case"date":return new Date().toLocaleString("en-GB");case"uptime":return"up 3 days, load average: 0.08, 0.05, 0.01";
+ case"env":return"USER=student\nHOME=/home/student\nSHELL=/bin/bash\nPWD="+cwd;
+ case"ps":case"top":return"USER      PID %CPU %MEM COMMAND\nroot        1  0.0  0.1 /sbin/init\nroot      812  0.0  0.2 sshd\nwww-data  940  0.3  1.1 apache2\nstudent  1337  0.0  0.1 bash";
+ case"df":return"Filesystem  Size  Used  Avail  Use%\n/dev/sim0    40G   12G    28G   30%";
+ case"free":return"       total   used   free\nMem:   4.0Gi  1.2Gi  2.8Gi\nSwap:  1.0Gi     0B  1.0Gi";
+ case"ifconfig":case"ip":return"lo:   inet 127.0.0.1/8\neth0: inet 192.0.2.15/24  (fake)";
+ case"netstat":case"ss":return"Proto  Local address   State   Process\ntcp    0.0.0.0:22      LISTEN  sshd\ntcp    0.0.0.0:80      LISTEN  apache2";
+ case"ping":need();return`PING ${a.at(-1)} (simulated)\n64 bytes: time=12.1 ms\n2 sent, 2 received, 0% loss`;
+ case"curl":case"wget":need();return`[Simulated] ${a.at(-1)} → HTTP 200 OK. No real request was made.`;
+ case"crontab":return has("l")?"0 2 * * * /home/student/backup.sh":"[Simulated] No real schedule changed.";
+ case"kill":need();return`[Simulated] Signal sent to ${a.at(-1)}.`;
+ case"sudo":{const rest=args.slice(args.findIndex(x=>x[0]!=="-"));
+  return C[rest[0]]&&rest[0]!=="sudo"?run(rest[0],rest.slice(1),input):"[Simulated] sudo approved; no real privileges were used."}
+ default:return`[Simulated] ${name}: no real connection, disk or system change.`}
+}
+
+const NL=[
+ ["gizli|hidden","ls -la","Lists everything, including hidden (dot) files."],
+ ["password|sifre|parola","grep -rin password /home/student","Searches your home folder for the word password."],
+ ["surec|process|calisan|running","ps aux","Shows running processes."],
+ ["\\bports?\\b|baglanti|connection","ss -tulnp","Shows listening ports."],
+ ["\\blogs?\\b|kayit","tail -n 20 /var/log/apache2/access.log","Shows recent web server entries."],
+ ["disk","df -h","Shows disk usage."],["bellek|\\bram\\b|memory","free -h","Shows memory usage."],
+ ["\\bip\\b|\\bag\\b|network","ip a","Shows network interfaces."],["kimim|kullanici adi|who am i|username","whoami","Prints your username."],
+ ["kullanicilar|\\busers\\b|accounts","cat /etc/passwd","Shows system accounts."],["neredeyim|hangi (klasor|dizin)|where am i|current (folder|directory)","pwd","Prints your location."],
+ ["(klasor|dizin).*(olustur|yap)|(create|make).*(folder|directory)","mkdir new_folder","Creates a folder; change the name as needed."],
+ ["dosya.*(olustur|yap)|(create|make).*file","touch new.txt","Creates an empty file."],
+ ["dosya.*(bul|ara)|(find|search).*file","find . -type f","Finds all files."],
+ ["listele|dosya.*goster|(list|show).*file","ls -l","Lists files in detail."]];
+const norm=s=>s.toLocaleLowerCase("tr").replace(/[çğıöşü]/g,c=>({ç:"c",ğ:"g",ı:"i",ö:"o",ş:"s",ü:"u"}[c]));
+
+function dist(a,b){const d=[...Array(a.length+1)].map((_,i)=>[i,...Array(b.length).fill(0)]);d[0]=[...Array(b.length+1).keys()];
+ for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]!==b[j-1]));
+  if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)}
+ return d[a.length][b.length]}
+const closest=w=>{const key=x=>[...x].sort().join(""),score=c=>dist(w,c)-(key(c)===key(w)?.5:0);
+ const best=Object.keys(C).sort((x,y)=>score(x)-score(y))[0];return dist(w,best)<=Math.min(2,w.length-1)?best:null};
+
+const LV=["🟢 Low Risk","🟡 Medium Risk","🔴 High Risk"];
+let lang="en";
+const D=Object.create(null);
+Object.entries(window.SAFELINUX_COMMANDS||{}).forEach(([,[,enD,trD,flags]])=>{
+  if(enD&&trD)D[enD]=trD;
+  Object.values(flags||{}).forEach(([fe,ft])=>{if(fe&&ft)D[fe]=ft;});
+});
+[
+  ["Login to your account","Hesabınıza giriş yapın"],
+  ["Create an account (no email needed)","Hesap oluşturun (e-posta gerekmez)"],
+  ["Login","Giriş Yap"],
+  ["Register","Kayıt Ol"],
+  ["Logout","Çıkış"],
+  ["Don't have an account? Register","Hesabınız yok mu? Kayıt Olun"],
+  ["Already have an account? Login","Zaten hesabınız var mı? Giriş Yapın"],
+  ["Registration approved! Please log in.","Kayıt onaylandı! Lütfen giriş yapın."],
+  ["• Min 8 chars • 1 uppercase • 1 lowercase • 1 special char","• En az 8 karakter • 1 büyük • 1 küçük • 1 özel karakter"],
+  ["Password: min 8 chars, 1 uppercase, 1 lowercase, 1 special char.","Şifre: en az 8 karakter, 1 büyük, 1 küçük, 1 özel karakter."],
+  ["Nickname must be at least 3 characters.","Takma ad en az 3 karakter olmalıdır."],
+  ["Nickname already taken.","Bu takma ad zaten alınmış."],
+  ["Wrong nickname or password.","Takma ad veya şifre yanlış."],
+  ["Server unreachable.","Sunucuya ulaşılamıyor."],
+  ["Reset Sandbox","Ortamı Sıfırla"],
+  ["Virtual terminal","Sanal terminal"],
+  ["Tip: type help or ask “find hidden files”. Tab completes, ↑↓ history.","İpucu: help yazın veya “gizli dosyaları bul” deyin. Tab tamamlar, ↑↓ geçmiş."],
+  ["Command & Risk","Komut ve Risk"],
+  ["Security Audit Log","Güvenlik Günlüğü"],
+  ["What I Learned Today","Bugün Ne Öğrendim?"],
+  ["Run a command to see its explanation here.","Açıklamasını görmek için bir komut çalıştırın."],
+  ["Medium and high risk commands are recorded here.","Orta ve yüksek riskli komutlar burada kaydedilir."],
+  ["Download Summary (.md)","Özeti İndir (.md)"],
+  ["Run anyway?","Yine de çalıştırılsın mı?"],
+  ["This command is high risk. It will run only inside the virtual sandbox. On a real system it could cause serious damage.","Bu komut yüksek riskli. Yalnızca sanal ortamda çalışacak. Gerçek sistemde ciddi zarar verebilir."],
+  ["Cancel","Vazgeç"],
+  ["Approve override","Onayla ve çalıştır"],
+  ["Run Anyway (Sandbox Override)","Yine de Çalıştır (Sanal Ortam)"],
+  ["🟢 Low Risk","🟢 Düşük Risk"],
+  ["🟡 Medium Risk","🟡 Orta Risk"],
+  ["🔴 High Risk","🔴 Yüksek Risk"],
+  ["BLOCKED","ENGELLENDİ"],
+  ["OVERRIDE APPROVED","ONAYLANDI (SANAL ORTAM)"],
+  ["Blocked:","Engellendi:"],
+  ["Safer alternative:","Güvenli alternatif:"],
+  ["Root privileges can change the whole system.","Root yetkisi tüm sistemi değiştirebilir."],
+  ["Check whoami and id first; have admin actions approved.","Önce whoami ve id ile bakın; yönetici işlemlerini onaylatın."],
+  ["Forced, bulk or recursive deletion cannot be undone.","Zorla, toplu veya özyinelemeli silme geri alınamaz."],
+  ["Look with ls first, then use rm -i file.","Önce ls ile bakın, sonra rm -i dosya kullanın."],
+  ["777 lets everyone write and execute.","777 herkese yazma ve çalıştırma izni verir."],
+  ["chmod 644 (files) or chmod 755 (scripts and folders).","chmod 644 (dosya) veya chmod 755 (betik ve klasör)."],
+  ["Bulk permission or owner changes can break a system.","Toplu izin veya sahip değişikliği sistemi bozabilir."],
+  ["Change one file, without -R.","Tek dosyayı -R olmadan değiştirin."],
+  ["It can permanently destroy data on a disk.","Diskteki verileri kalıcı olarak yok edebilir."],
+  ["Only inspect with lsblk and df -h.","Yalnızca lsblk ve df -h ile inceleyin."],
+  ["The process cannot save its data.","Süreç verisini kaydedemez."],
+  ["Try kill -15 PID first.","Önce kill -15 PID deneyin."],
+  ["Removes every scheduled job.","Tüm zamanlanmış görevleri siler."],
+  ["Back up with crontab -l first.","Önce crontab -l ile yedek alın."],
+  ["Stops the system and its services.","Sistemi ve hizmetleri durdurur."],
+  ["Check the state with uptime.","uptime ile durumu kontrol edin."],
+  ["Executes unreviewed text in a shell.","Denetlenmemiş metni kabukta çalıştırır."],
+  ["Download the script and read it with cat.","Betiği indirip cat ile okuyun."],
+  ["A fork bomb freezes the system.","Fork bombası sistemi kilitler."],
+  ["Inspect processes with ps aux.","Süreçleri ps aux ile inceleyin."],
+  ["argument","argüman"],
+  ["argument (target, value or search text)","argüman (hedef, değer veya aranan metin)"],
+  ["no explanation in this simulator","bu simülatörde açıklaması yok"],
+  ["Not defined in this simulator.","Bu simülatörde tanımlı değil."],
+  ["Unknown command","Tanımsız komut"],
+  ["Sandbox override","Sanal ortam onayı"],
+  ["Simulated inside the sandbox after user approval.","Kullanıcı onayıyla sanal ortamda simüle edildi."],
+  ["Override approved:","Onaylandı:"],
+  ["The sandbox was reset. Run the command again.","Ortam sıfırlandı. Komutu tekrar çalıştırın."],
+  ["Sandbox reset. Your learning summary and audit log were kept.","Ortam sıfırlandı. Öğrenme özeti ve güvenlik günlüğü korundu."],
+  ["Welcome to SafeLinux. Everything here is virtual.","SafeLinux'a hoş geldiniz. Buradaki her şey sanaldır."],
+  ["To delete safely: check with ls -l, then use rm -i file_name.","Güvenli silme: önce ls -l ile bakın, sonra rm -i dosya_adi kullanın."],
+  ["I don't recognise that. Type help to see the commands.","Bunu anlayamadım. Komutlar için help yazın."],
+  ["Suggestion:","Öneri:"],
+  ["Run","Çalıştır:"],
+  ["File name required","Dosya adı gerekli"],
+  ["No commands yet.","Henüz komut yok."],
+  ["SafeLinux session summary","SafeLinux oturum özeti"],
+  ["Note:","Not:"],
+  ["Lists directory contents","Klasör içeriğini listeler"],
+  ["Changes the current directory","Çalışma klasörünü değiştirir"],
+  ["Prints the current directory","Bulunduğunuz klasörü yazar"],
+  ["Shows file contents","Dosya içeriğini gösterir"],
+  ["Shows the first lines","İlk satırları gösterir"],
+  ["Shows the last lines","Son satırları gösterir"],
+  ["Searches text","Metin içinde arar"],
+  ["Finds files and folders","Dosya ve klasör arar"],
+  ["Creates a folder","Klasör oluşturur"],
+  ["Removes an empty folder","Boş klasörü siler"],
+  ["Creates an empty file or updates its timestamp","Boş dosya oluşturur veya zaman damgasını günceller"],
+  ["Deletes files; there is no undo","Dosya siler; geri alma yoktur"],
+  ["Copies files","Dosya kopyalar"],
+  ["Moves or renames","Taşır veya yeniden adlandırır"],
+  ["Changes permissions (read 4, write 2, execute 1)","İzinleri değiştirir (okuma 4, yazma 2, çalıştırma 1)"],
+  ["Changes file owner","Dosya sahibini değiştirir"],
+  ["Prints text; > writes to a file","Metin yazar; > ile dosyaya kaydeder"],
+  ["Counts lines, words and bytes","Satır, kelime ve bayt sayar"],
+  ["Sorts lines","Satırları sıralar"],
+  ["Removes adjacent duplicates","Ardışık tekrarları ayıklar"],
+  ["Identifies the file type","Dosya türünü söyler"],
+  ["Shows file details","Dosya ayrıntılarını gösterir"],
+  ["Prints your username","Kullanıcı adınızı yazar"],
+  ["Shows user and group IDs","Kullanıcı ve grup kimliklerini gösterir"],
+  ["Shows system information","Sistem bilgisini gösterir"],
+  ["Shows the machine name","Makine adını gösterir"],
+  ["Shows date and time","Tarih ve saati gösterir"],
+  ["Shows how long the system has run","Sistemin açık kalma süresi"],
+  ["Lists environment variables","Ortam değişkenlerini listeler"],
+  ["Shows where a command lives","Komutun yolunu gösterir"],
+  ["Lists processes","Süreçleri listeler"],
+  ["Shows processes by resource use","Süreçleri kaynak kullanımına göre gösterir"],
+  ["Sends a signal to a process","Sürece sinyal gönderir"],
+  ["Shows disk usage","Disk kullanımını gösterir"],
+  ["Shows folder size","Klasör boyutunu gösterir"],
+  ["Shows memory usage","Bellek kullanımını gösterir"],
+  ["Shows network interfaces","Ağ arayüzlerini gösterir"],
+  ["Shows network settings (ip a)","Ağ ayarlarını gösterir (ip a)"],
+  ["Lists network connections","Ağ bağlantılarını listeler"],
+  ["Lists sockets and open ports","Soketleri ve açık portları listeler"],
+  ["Tests network reachability","Ağ erişimini sınar"],
+  ["Queries DNS","DNS sorgular"],
+  ["Shows domain registration data","Alan adı kayıt bilgisini gösterir"],
+  ["Scans ports; only on systems you are authorised to test","Port tarar; yalnızca izinli sistemlerde kullanın"],
+  ["Transfers data from or to a URL","URL'den veri alır veya gönderir"],
+  ["Downloads from a URL","URL'den indirir"],
+  ["Creates or extracts archives","Arşiv oluşturur veya açar"],
+  ["Creates a ZIP archive","ZIP arşivi oluşturur"],
+  ["Extracts a ZIP archive","ZIP arşivini açar"],
+  ["Opens an encrypted remote session","Şifreli uzak oturum açar"],
+  ["Copies files over SSH","SSH üzerinden dosya kopyalar"],
+  ["Manages scheduled jobs","Zamanlanmış görevleri yönetir"],
+  ["Runs a command as root","Komutu root yetkisiyle çalıştırır"],
+  ["Switches user (root by default)","Başka kullanıcıya geçer (varsayılan root)"],
+  ["Copies raw data; a wrong target destroys a disk","Ham veri kopyalar; yanlış hedef diski yok eder"],
+  ["Formats a disk, erasing its data","Diski biçimlendirir; veriler silinir"],
+  ["Shows command history","Komut geçmişini gösterir"],
+  ["Shows help for a command","Komutun yardımını gösterir"],
+  ["Clears the screen","Ekranı temizler"],
+  ["Lists commands","Komutları listeler"],
+  ["long listing","detaylı liste"],
+  ["include hidden files","gizli dosyaları da göster"],
+  ["human-readable sizes","okunabilir boyut"],
+  ["recurse into subfolders","alt klasörlerle"],
+  ["sort by time","zamana göre sırala"],
+  ["reverse order","ters sırala"],
+  ["Lists everything, including hidden (dot) files.","Gizli (nokta ile başlayan) dosyalar dahil listeler."],
+  ["Searches your home folder for the word password.","Ev klasöründe password kelimesini arar."],
+  ["Shows running processes.","Çalışan süreçleri gösterir."],
+  ["Shows listening ports.","Dinleyen portları gösterir."],
+  ["Shows recent web server entries.","Web sunucusunun son kayıtlarını gösterir."],
+  ["Shows disk usage.","Disk kullanımını gösterir."],
+  ["Shows memory usage.","Bellek kullanımını gösterir."],
+  ["Shows network interfaces.","Ağ arayüzlerini gösterir."],
+  ["Prints your username.","Kullanıcı adınızı yazar."],
+  ["Shows system accounts.","Sistem hesaplarını gösterir."],
+  ["Prints your location.","Bulunduğunuz yolu gösterir."],
+  ["Creates a folder; change the name as needed.","Klasör oluşturur; adı değiştirebilirsiniz."],
+  ["Creates an empty file.","Boş dosya oluşturur."],
+  ["Finds all files.","Tüm dosyaları bulur."],
+  ["Lists files in detail.","Dosyaları ayrıntılı listeler."]
+].forEach(([a,b])=>D[a]=b);
+
+const F=[
+  ["Did you mean:","Bunu mu demek istediniz:"],
+  ["Unknown command:","Bilinmeyen komut:"],
+  ["Type help.","help yazın."],
+  ["Permission denied (only your home folder and /tmp are writable)","Erişim engellendi (yalnız ev klasörü ve /tmp yazılabilir)"],
+  ["Permission denied","Erişim engellendi"],
+  ["No such file","Böyle bir dosya yok"],
+  ["No such directory","Böyle bir klasör yok"],
+  ["no such directory","böyle bir klasör yok"],
+  ["no such path","böyle bir yol yok"],
+  ["Is a directory","Bu bir klasör"],
+  ["not found","bulunamadı"],
+  ["already exists","zaten var"],
+  ["[Simulated]","[Simülasyon]"],
+  ["(simulated)","(simülasyon)"],
+  ["No real request was made.","Gerçek istek yapılmadı."],
+  ["no real connection, disk or system change.","gerçek bağlantı, disk veya sistem değişikliği yapılmadı."],
+  ["[Sandbox] Deleted virtual items. Use Reset Sandbox to restore.","[Sanal Ortam] Sanal öğeler silindi. Geri almak için Ortamı Sıfırla'ya basın."],
+  ["Commands:","Komutlar:"],
+  ["Supported:","Desteklenen:"],
+  ["Network and system output is fake.","Ağ ve sistem çıktıları sahtedir."]
+];
+
+const tr=x=>lang==="en"?x:D[x]??F.reduce((o,[a,b])=>o.replaceAll(a,b),x);
+const T=x=>{const e=el("span","",tr(x));e.dataset.en=x;return e};
+const line_=(cls,...parts)=>{const d=el("div",cls);parts.forEach((x,i)=>d.append(i?" ":"",x));return d};
+const badge=r=>{const b=T(LV[r]);b.className="badge c"+r;return b};
+const down=()=>$("out").scrollTop=1e9;
+function print(x,cls){const d=el("div",cls);d.append(x);$("out").append(d);down();return d}
+const prompt_=()=>`${currentUser||"student"}@safelab:${cwd.replace(HOME,"~")}$ `;
+const button=(label,fn)=>{const b=el("button");b.type="button";b.append(T(label));b.onclick=fn;return b};
+
+function explain(cmds){
+ const P=$("an");P.replaceChildren();
+ cmds.forEach(([name,...args])=>{const c=C[name]||(name.startsWith("mkfs")?C.mkfs:null),box=el("div","item"),ul=el("ul");
+  box.append(el("code","",[name,...args].join(" ")),line_("",T(c?c[1]:"Not defined in this simulator.")),ul);
+  args.forEach(x=>{const li=(k,v)=>{const l=el("li","",k+": ");l.append(T(v));ul.append(l)};
+   if(c&&(x[0]==="-"||(name==="tar"&&x===args[0]))){const k=c[2][x]||c[2][x.slice(1)]?[x]:[...x.replace(/^-+/,"")];
+    k.forEach(f=>li(f[0]==="-"?f:"-"+f,c[2][f]||c[2][f.slice(1)]||"no explanation in this simulator"))}
+   else li(x,"argument")});
+  P.append(box)})}
+
+const RAW=["cat","head","tail","grep","echo","sort","uniq","find","ls","history","env"];
+function execute(list){
+ let input=null;
+ list.forEach((c,i)=>{const[name,...args]=c.a;
+  if(!C[name]){if(root)return print(T(`[Simulated] ${name}: approved, nothing real was executed.`));
+   const s=closest(name);fail(s?`Did you mean: ${s}?`:`Unknown command: ${name}. Type help.`)}
+  if(name==="clear")return $("out").replaceChildren();
+  let o=run(name,args,c.op==="|"?input:null);
+  if(c.to!==undefined){if(typeof c.to!=="string")fail("Missing redirect target");const[d,b,full]=parent(c.to);if(b in d&&isDir(d[b]))fail("Target is a directory");
+   if(!root&&modes[full]&&!(+modes[full][0]&2))fail("Permission denied");d[b]=(c.app?d[b]||"":"")+o+"\n";o=""}
+  if(list[i+1]?.op==="|")input=o;
+  else if(name==="man"&&o){const m=C[args[0]];print(line_("",args[0]+":",T(m[1])));Object.entries(m[2]).forEach(([k,v])=>print(line_("","  "+(k[0]==="-"?k:"-"+k),T(v))))}
+  else if(o){const t=o.replace(/\n$/,"");print(RAW.includes(name)?t:T(t))}})}
+
+function renderLogItem(line,risk,desc,note,status,time){
+ const item=el("div","item");
+ item.append(badge(risk),el("div"),el("code","",line));
+ if(status)item.append(line_("c"+risk,T(status)));
+ if(note&&note.length)item.append(line_("c"+(risk||1),...note.map(T)));
+ if(desc&&desc.length)item.append(line_("dim",...desc.map(T)));
+ $("list").prepend(item.cloneNode(true));
+ if(risk){item.prepend(el("div","dim",time));$("log").append(item)}}
+
+function record(line,risk,desc,note,status){
+ const time=new Date().toLocaleString("en-GB");
+ learned.push({line,risk,desc,note,time,status});
+ renderLogItem(line,risk,desc,note,status,time);
+ fetch("/api/log",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:line,risk,status})}).catch(()=>{})}
+
+function override(line,list,at,made,buttons){
+ $("ask").showModal();
+ $("no").onclick=()=>$("ask").close();
+ $("yes").onclick=()=>{$("ask").close();
+  if(made!==epoch){print(T("The sandbox was reset. Run the command again."),"c1");return}
+  buttons.forEach(b=>b.disabled=true);
+  const back=cwd;if(get(at))cwd=at;
+  print(line_("c2",T("Override approved:"),line));
+  const note=["Simulated inside the sandbox after user approval."];root=true;
+  try{execute(list)}catch(e){note.push(e.message);print(T(e.message),"c2")}finally{root=false}
+  if(!list.some(c=>c.a[0]==="cd")&&get(back))cwd=back;
+  record(line,2,["Sandbox override"],note,"OVERRIDE APPROVED");$("pr").textContent=prompt_();down()}}
+
+function suggest(parts,cmd){const d=print(line_("",...parts)),b=button("Run",()=>{exec(cmd);$("cmd").focus()});b.append(" "+cmd);d.append(b);down()}
+
+function exec(line){
+ line=line.trim();if(!line)return;
+ print(prompt_()+line,"dim");hist.push(line);hi=hist.length;
+ const tok=lex(line), first=typeof tok[0]==="string"?tok[0]:"";
+ const q=norm(line), m=NL.find(x=>new RegExp(x[0]).test(q));
+ const sentence=m&&first==="find"&&tok.length>2&&!/[-\/.~|*]/.test(line)&&get(tok[1])===undefined;
+ if(sentence||(!C[first]&&!/^(mkfs|shutdown|reboot|sh$|bash$|:)/.test(first))){
+  const s=closest(first);
+  if(/\b(sil|kaldir|temizle|delete|remove|erase)\b/.test(q))print(T("To delete safely: check with ls -l, then use rm -i file_name."),"c1");
+  else if(m){suggest([T("Suggestion:"),m[1],el("br"),T(m[2])],m[1]);explain([lex(m[1])])}
+  else if(s)suggest([T(`Did you mean: ${s}?`)],[s,...line.split(/\s+/).slice(1)].join(" "));
+  else print(T("I don't recognise that. Type help to see the commands."),"c1");
+  return}
+ const cmds=[];let cur={a:[],op:";"};
+ for(let i=0;i<tok.length;i++){const t=tok[i];
+  if(typeof t==="string")cur.a.push(t);
+  else if(t.op[0]===">"){cur.to=tok[++i];cur.app=t.op===">>"}
+  else{cmds.push(cur);cur={a:[],op:t.op}}}
+ cmds.push(cur);
+ const list=cmds.filter(c=>c.a.length);
+ const bad=/:\s*\(\)\s*\{/.test(line)?["A fork bomb freezes the system.","Inspect processes with ps aux."]:list.map(c=>danger(c.a[0].split("/").pop(),c.a.slice(1))).find(Boolean);
+ const risk=bad?2:Math.max(...list.map(c=>C[c.a[0]]?.[0]??1),list.some(c=>c.to)?1:0);
+ print(badge(risk));explain(list.map(c=>c.a));
+ let note=[];
+ if(bad){note=["Blocked:",bad[0],"Safer alternative:",bad[1]];
+  const buttons=[],at=cwd,made=epoch,go=()=>override(line,list,at,made,buttons);
+  buttons.push(button("Run Anyway (Sandbox Override)",go),button("Run Anyway (Sandbox Override)",go));
+  print(line_("",...note.map(T)),"warn c2").append(buttons[0]);
+  $("an").append(line_("warn c2",...note.map(T)),buttons[1]);down()}
+ else try{execute(list)}catch(e){note=[e.message];print(T(e.message),"c2")}
+ record(line,risk,list.map(c=>C[c.a[0]]?.[1]||"Unknown command"),note,bad?"BLOCKED":"");
+ $("pr").textContent=prompt_();down()}
+
+function complete(i){
+ const left=i.value.slice(0,i.selectionStart),word=left.match(/[^\s|;&>]*$/)[0];
+ const isCmd=/(^|[|;&])\s*$|sudo\s+$/.test(left.slice(0,left.length-word.length))&&!word.includes("/");
+ const cut=word.lastIndexOf("/")+1,head=word.slice(0,cut),part=word.slice(cut),folder=get(head||".");
+ const names=isCmd?Object.keys(C):folder&&isDir(folder)?Object.keys(folder).filter(k=>part[0]==="."||k[0]!=="."):[];
+ const hits=names.filter(k=>k.startsWith(part)).sort();if(!hits.length)return;
+ let common=hits[0];hits.forEach(h=>{while(!h.startsWith(common))common=common.slice(0,-1)});
+ if(hits.length===1)common+=!isCmd&&isDir(folder[common])?"/":" ";
+ else if(common===part)print(hits.join("  "),"dim");
+ i.setRangeText(common,i.selectionStart-part.length,i.selectionStart,"end")}
+
+let mode="login";
+const strongPw=/^(?=.*[a-z])(?=.*[A-Z])(?=.*[^a-zA-Z0-9]).{8,}$/;
+
+function setMode(m, keepOk=false){
+ mode=m;
+ $("err").textContent="";
+ if(!keepOk)$("ok").textContent="";
+ const isReg=mode==="register";
+ const tEn=isReg?"Create an account (no email needed)":"Login to your account";
+ const sEn=isReg?"Register":"Login";
+ const tgEn=isReg?"Already have an account? Login":"Don't have an account? Register";
+ $("gateTitle").dataset.en=tEn;$("gateTitle").textContent=tr(tEn);
+ $("submitBtn").dataset.en=sEn;$("submitBtn").textContent=tr(sEn);
+ $("toggleMode").dataset.en=tgEn;$("toggleMode").textContent=tr(tgEn);
+ $("pwRule").hidden=!isReg}
+
+$("toggleMode").onclick=()=>setMode(mode==="login"?"register":"login");
+
+async function enterApp(nickname){
+ currentUser=nickname;
+ $("who").textContent=`(${nickname})`;
+ $("gate").hidden=true;$("app").hidden=false;
+ $("pr").textContent=prompt_();
+ $("out").replaceChildren();$("list").replaceChildren();
+ $("log").replaceChildren(el("p","dim",tr("Medium and high risk commands are recorded here.")));
+ learned=[];
+ print(T("Welcome to SafeLinux. Everything here is virtual."),"c0");
+ $("cmd").focus();
+ try{
+  const r=await fetch("/api/logs");
+  if(r.ok){
+   const rows=await r.json();
+   rows.reverse().forEach(x=>{
+    learned.push({line:x.command,risk:x.risk,desc:[],note:[],time:x.created_at,status:x.status});
+    renderLogItem(x.command,x.risk,[],[],x.status,x.created_at);
+   });
+  }
+ }catch{}}
+
+$("gate").onsubmit=async e=>{
+ e.preventDefault();$("err").textContent="";$("ok").textContent="";
+ const nickname=$("nick").value.trim(),password=$("pw").value;
+ if(mode==="register"&&!strongPw.test(password)){
+  $("err").textContent=tr("Password: min 8 chars, 1 uppercase, 1 lowercase, 1 special char.");return}
+ const url=mode==="register"?"/api/register":"/api/login";
+ try{
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nickname,password})});
+  const data=await r.json();
+  if(!r.ok){$("err").textContent=tr(data.error||"Error");return}
+  if(mode==="register"){
+   $("pw").value="";
+   $("ok").textContent=tr("Registration approved! Please log in.");
+   setMode("login", true);
+   return;
+  }
+  enterApp(data.nickname);
+ }catch{$("err").textContent=tr("Server unreachable.")}};
+
+$("logout").onclick=async()=>{
+ await fetch("/api/logout",{method:"POST"}).catch(()=>{});
+ currentUser="";$("app").hidden=true;$("gate").hidden=false;$("pw").value="";$("err").textContent="";$("ok").textContent="";setMode("login")};
+
+fetch("/api/me").then(r=>r.ok?r.json():null).then(d=>{if(d&&d.nickname)enterApp(d.nickname)}).catch(()=>{});
+
+$("cmd").onkeydown=e=>{const i=e.target;
+ if(e.key==="Enter"){const v=i.value;i.value="";exec(v)}
+ else if(e.key==="Tab"&&!e.shiftKey&&i.value){e.preventDefault();complete(i)}
+ else if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();hi=Math.max(0,Math.min(hist.length,hi+(e.key==="ArrowUp"?-1:1)));i.value=hist[hi]||""}};
+$("reset").onclick=()=>{FS=makeFS();modes={"/etc/shadow":"000"};cwd=HOME;epoch++;$("pr").textContent=prompt_();print(T("Sandbox reset. Your learning summary and audit log were kept."),"c0")};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>document.querySelectorAll("nav button").forEach(x=>{x.setAttribute("aria-selected",x===b);$(x.dataset.t).hidden=x!==b}));
+$("dl").onclick=()=>{
+ const md="# "+tr("SafeLinux session summary")+"\n\n"+(learned.map(x=>`## ${tr(LV[x.risk])}${x.status?" - "+tr(x.status):""}\n\n\`\`\`bash\n${x.line}\n\`\`\`\n\n- ${x.desc.map(tr).join(" → ")}\n- ${x.time}\n${x.note.length?"- "+tr("Note:")+" "+x.note.map(tr).join(" ")+"\n":""}`).join("\n")||tr("No commands yet.")+"\n");
+ const a=el("a");a.href=URL.createObjectURL(new Blob([md],{type:"text/markdown"}));a.download="safelinux-summary.md";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+
+document.querySelectorAll("#gateTitle,#pwRule,#submitBtn,#toggleMode,#reset,#logout,header b,header small,nav button,.pane>p,#dl,#ask b,#ask p:nth-of-type(2),#no,#yes").forEach(e=>e.dataset.en=e.textContent);
+document.querySelectorAll(".lang").forEach(b=>b.onclick=()=>{
+ lang=lang==="en"?"tr":"en";
+ document.documentElement.lang=lang;
+ document.querySelectorAll("[data-en]").forEach(e=>e.textContent=tr(e.dataset.en));
+});
+</script>
+</body>
+</html>
