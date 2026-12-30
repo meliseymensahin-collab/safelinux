@@ -218,18 +218,85 @@ function run(name,args,input){
 }
 
 const NL=[
- ["gizli|hidden","ls -la","Lists everything, including hidden (dot) files."],
- ["password|sifre|parola","grep -rin password /home/student","Searches your home folder for the word password."],
- ["surec|process|calisan|running","ps aux","Shows running processes."],
- ["\\bports?\\b|baglanti|connection","ss -tulnp","Shows listening ports."],
- ["\\blogs?\\b|kayit","tail -n 20 /var/log/apache2/access.log","Shows recent web server entries."],
- ["disk","df -h","Shows disk usage."],["bellek|\\bram\\b|memory","free -h","Shows memory usage."],
- ["\\bip\\b|\\bag\\b|network","ip a","Shows network interfaces."],["kimim|kullanici adi|who am i|username","whoami","Prints your username."],
- ["kullanicilar|\\busers\\b|accounts","cat /etc/passwd","Shows system accounts."],["neredeyim|hangi (klasor|dizin)|where am i|current (folder|directory)","pwd","Prints your location."],
- ["(klasor|dizin).*(olustur|yap)|(create|make).*(folder|directory)","mkdir new_folder","Creates a folder; change the name as needed."],
- ["dosya.*(olustur|yap)|(create|make).*file","touch new.txt","Creates an empty file."],
- ["dosya.*(bul|ara)|(find|search).*file","find . -type f","Finds all files."],
- ["listele|dosya.*goster|(list|show).*file","ls -l","Lists files in detail."]];
+  // --- Dosya ve Klasör Yönetimi ---
+  ["gizli.*(dosya|listele|goster)|hidden.*file","ls -la","Lists everything, including hidden (dot) files."],
+  ["(dosya|icerik|bunu).*(gizle|sakla)|^gizle$|^sakla$|hide.*file","mv dosya .dosya","Hides a file by prefixing its name with a dot (.)."],
+  ["kopya|copy|cogalt|yedekle","cp kaynak hedef","Copies a file (use cp -r for folders)."],
+  ["(dosya|klasor).*(degistir|adlandir|tasi)|yeniden adlandir|rename|move","mv eski_ad yeni_ad","Moves or renames a file or folder."],
+  ["(klasor|dizin).*(olustur|yap|ac)|(create|make).*(folder|directory)|yeni klasor","mkdir new_folder","Creates a folder; change the name as needed."],
+  ["(bos )?dosya.*(olustur|yap|ac)|(create|make).*file|yeni dosya","touch new.txt","Creates an empty file."],
+  ["(dosya|klasor).*(bul|ara)|(find|search).*file|nerede bu","find . -type f","Finds all files."],
+  ["listele|dosya.*goster|neler var|icerik.*goster|(list|show).*file","ls -la","Lists files in detail."],
+  ["(icerigini|icini|dosyayi).*(oku|goster|ac|yazdir)|read file|show content","cat dosya.txt","Shows file contents."],
+  ["(ilk|basi|ust).*satir|first lines","head -n 10 dosya.txt","Shows the first lines."],
+  ["(son|alta|alt).*satir|last lines","tail -n 10 dosya.txt","Shows the last lines."],
+  ["canli.*(izle|takip)|follow log","tail -f /var/log/apache2/access.log","Follows new log lines in real time."],
+  ["(dosya|metin).*(karsilastir|fark)|compare|diff","diff dosya1 dosya2","Compares files line by line."],
+  ["(satir|kelime).*(say|adet)|line count|word count","wc -l dosya.txt","Counts lines, words and bytes."],
+  ["sirala|sort","sort dosya.txt","Sorts lines of text files."],
+  ["tekrar.*(sil|kaldir|ayikla)|uniq|duplicate","uniq dosya.txt","Reports or omits repeated lines."],
+  ["dosya turu|tipi ne|file type","file dosya.txt","Identifies the file type."],
+  ["detay|ayrinti|boyutu ne|ne kadar yer","du -sh *","Shows folder and file space usage."],
+  ["bos klasor.*sil|remove empty","rmdir klasor","Removes an empty folder."],
+  ["(dosya|klasor|icerigini).*(sil|kaldir|temizle|yok et)|(delete|remove|erase)","rm -i dosya.txt","Deletes safely by asking for confirmation first."],
+
+  // --- Arama ve Metin ---
+  ["password|sifre|parola|gizli bilgi","grep -rin password /home/student","Searches your home folder for the word password."],
+  ["(icinde|metin).*(ara|bul)|search text|grep","grep -i 'aranan' dosya.txt","Searches text using patterns."],
+  ["(ekrana|yazi|metin).*yaz|print text","echo 'Merhaba'","Prints text; > writes to a file."],
+
+  // --- İzinler ve Kullanıcılar ---
+  ["(izin|yetki).*(degistir|ver|duzenle)|permission|chmod","chmod 644 dosya.txt","Changes permissions (read 4, write 2, execute 1)."],
+  ["sahip.*(degistir|atama)|owner|chown","chown kullanici dosya.txt","Changes file owner and group."],
+  ["kimim|kullanici adi|ben kimim|who am i|username","whoami","Prints your username."],
+  ["kullanici.*(listele|kimler)|kullanicilar|\\busers\\b|accounts","cat /etc/passwd","Shows system accounts."],
+  ["kim.*giris|aktif kullanici|who is logged","who","Shows who is logged on."],
+  ["grup|id|kimlik|yetkim","id","Shows user and group IDs."],
+  ["root|admin|yonetici","sudo whoami","Runs a command as root."],
+  ["sifre degistir|change password","passwd","Changes user password."],
+  ["kullanici.*(ekle|olustur)|add user","useradd -m yeni_kullanici","Creates a new user account."],
+
+  // --- Sistem, Süreçler ve Donanım ---
+  ["neredeyim|hangi (klasor|dizin)|where am i|current (folder|directory)|konum","pwd","Prints your location."],
+  ["surec|process|calisan|running|programlar|gorev","ps aux","Shows running processes."],
+  ["(durdur|sonlandir|kapat).*(surec|program|pid)|kill process","kill -15 PID","Sends a polite stop signal to a process."],
+  ["disk|depolama|alan|yer kaldi","df -h","Shows disk usage."],
+  ["bellek|\\bram\\b|memory|hafiza","free -h","Shows memory usage."],
+  ["islemci|\\bcpu\\b|cekirdek","lscpu","Displays information about CPU architecture."],
+  ["donanim|diskler|partition|usb","lsblk","Lists block devices (disks and partitions)."],
+  ["sistem bilgi|kernel|cekirdek|surum|os","uname -a","Shows system information."],
+  ["acik kalma|uptime|ne zamandir","uptime","Shows how long the system has run."],
+  ["tarih|saat|date|time","date","Shows date and time."],
+  ["takvim|calendar","cal","Displays a calendar."],
+  ["bilgisayar adi|makine adi|hostname","hostname","Shows the machine name."],
+  ["gecmis|eski komut|history","history","Shows command history."],
+  ["ekrani temizle|temizle|clear","clear","Clears the terminal screen."],
+  ["yardim|nasil yapilir|help|kilavuz","help","Lists available commands."],
+  ["zamanla|otomatik|cron|gorev","crontab -l","Manages scheduled jobs."],
+  ["servis|hizmet|service|systemd","systemctl status","Controls systemd services."],
+  ["bilgisayari kapat|sistemi kapat|shutdown|power off","shutdown -h now","Powers off or restarts the system."],
+  ["yeniden baslat|restart|reboot","reboot","Restarts the system."],
+
+  // --- Ağ ve Siber Güvenlik ---
+  ["\\bports?\\b|baglanti|connection|dinleyen","ss -tulnp","Shows listening ports."],
+  ["\\bip\\b|\\bag\\b|network|internet|arayuz","ip a","Shows network interfaces."],
+  ["ping|erisim|baglaniyor mu|ulasilabilir","ping -c 4 8.8.8.8","Tests network reachability."],
+  ["dns|alan adi|domain|whois","dig example.com","Queries DNS records."],
+  ["port tara|tarama|nmap|scan","nmap -sV 127.0.0.1","Scans ports; only on systems you are authorised to test."],
+  ["indir|download|dosya cek","wget https://example.com/dosya.zip","Downloads files from the web."],
+  ["istek at|http|header|url|curl","curl -I https://example.com","Transfers data from or to a URL."],
+  ["uzak.*baglan|ssh|sunucu","ssh user@host","Opens an encrypted remote session."],
+  ["paket.*(yakala|izle|dinle)|tcpdump|trafik","tcpdump -i eth0","Captures and analyzes network packets."],
+  ["guvenlik duvari|firewall|ufw|iptables","ufw status","Uncomplicated Firewall manager."],
+  ["hash|ozet|sha|md5|dogrula","sha256sum dosya.txt","Computes SHA256 hash checksums."],
+  ["base64|kodla|coz|encode|decode","base64 dosya.txt","Encodes or decodes base64 data."],
+
+  // --- Arşiv ve Paket ---
+  ["arsiv|sikistir|tar|paketle","tar -czvf arsiv.tar.gz klasor","Creates or extracts archives."],
+  ["zip.*(yap|olustur)|ziple","zip -r arsiv.zip klasor","Creates a ZIP archive."],
+  ["zip.*(ac|cikar)|unzip","unzip arsiv.zip","Extracts a ZIP archive."],
+  ["\\blogs?\\b|kayit|hata","tail -n 20 /var/log/apache2/access.log","Shows recent web server entries."]
+];
 const norm=s=>s.toLocaleLowerCase("tr").replace(/[çğıöşü]/g,c=>({ç:"c",ğ:"g",ı:"i",ö:"o",ş:"s",ü:"u"}[c]));
 
 function dist(a,b){const d=[...Array(a.length+1)].map((_,i)=>[i,...Array(b.length).fill(0)]);d[0]=[...Array(b.length+1).keys()];
